@@ -126,7 +126,12 @@ export default function Teachers() {
   const openAssignModal = (teacher) => {
     setSelectedTeacher(teacher);
     setAssignForm({
-      classIds: teacher.assignedClasses?.map(c => c._id) || []
+      // This form edits class-teacher assignments. assignedClasses also includes
+      // classes the teacher reaches through subject assignments, so use the
+      // class records as the source of truth here.
+      classIds: classes
+        .filter(cls => String(cls.classTeacher?._id || cls.classTeacher || "") === String(teacher._id))
+        .map(cls => cls._id)
     });
     setIsAssignOpen(true);
   };

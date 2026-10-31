@@ -179,6 +179,10 @@ exports.assignClass = async (req, res) => {
 
 exports.setClasses = async (req, res) => {
   try {
+    if (!Array.isArray(req.body.classIds)) {
+      return res.status(400).json({ message: "classIds must be provided as an array" });
+    }
+
     const classIds = normalizeIdList(req.body.classIds);
     const teacher = await Teacher.findById(req.params.id);
 
