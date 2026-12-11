@@ -48,18 +48,32 @@ export default function Dashboard() {
     recentActivity: [],
     upcomingExams: [],
   });
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchStats = async () => {
+      setStatsLoading(true);
+      setStatsError("");
       try {
-        const { data } = await api.get("/dashboard/admin-stats");
-        setStats(data);
+        const { data } = await api.get("/dashboard/admin-stats", { timeout: 15000 });
+        if (!cancelled) setStats(data);
       } catch (e) {
         console.error("Dashboard fetch error:", e);
+        if (!cancelled) {
+          setStatsError(e.code === "ECONNABORTED"
+            ? "The server is taking too long to return dashboard data. Check the backend and database connection, then retry."
+            : "Dashboard data could not be loaded. Check the backend and database connection, then retry.");
+        }
+      } finally {
+        if (!cancelled) setStatsLoading(false);
       }
     };
     fetchStats();
-  }, []);
+    return () => { cancelled = true; };
+  }, [refreshKey]);
 
   const COLORS = ["#10b981", "#ef4444"];
   const todayDate = new Date().toLocaleDateString("en-US", {
@@ -117,13 +131,40 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {(statsLoading || statsError) && (
+        <div role={statsError ? "alert" : "status"} style={{
+          margin: "0 0 20px",
+          padding: "14px 18px",
+          borderRadius: "12px",
+          border: `1px solid ${statsError ? "#fecaca" : "#bfdbfe"}`,
+          background: statsError ? "#fef2f2" : "#eff6ff",
+          color: statsError ? "#991b1b" : "#1e40af",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px",
+          fontWeight: 700,
+        }}>
+          <span>{statsLoading ? "Loading dashboard data…" : statsError}</span>
+          {statsError && (
+            <button
+              type="button"
+              onClick={() => setRefreshKey(key => key + 1)}
+              style={{ border: 0, borderRadius: "8px", padding: "8px 12px", background: "#991b1b", color: "#fff", fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
       {/* ── STAT CARDS ───────────────────────────────────────────── */}
       <div style={s.grid4} className="portal-dashboard-grid">
         {[
-          { title: "Total Students", value: stats.students, icon: <i className="fa-solid fa-user-graduate" />, color: "navy", trend: "+12%" },
-          { title: "Total Teachers", value: stats.teachers, icon: <i className="fa-solid fa-chalkboard-user" />, color: "gold", trend: "+2%" },
-          { title: "Fees Collected", value: `₹${(stats.fees / 100000).toFixed(1)}L`, icon: <i className="fa-solid fa-sack-dollar" />, color: "teal", trend: "+5%" },
-          { title: "Fees Pending", value: `₹${(stats.pendingFees / 100000).toFixed(1)}L`, icon: <i className="fa-solid fa-hourglass-half" />, color: "red", trend: "-2%" },
+          { title: "Total Students", value: statsLoading || statsError ? "—" : stats.students, icon: <i className="fa-solid fa-user-graduate" />, color: "navy", trend: "+12%" },
+          { title: "Total Teachers", value: statsLoading || statsError ? "—" : stats.teachers, icon: <i className="fa-solid fa-chalkboard-user" />, color: "gold", trend: "+2%" },
+          { title: "Fees Collected", value: statsLoading || statsError ? "—" : `₹${(stats.fees / 100000).toFixed(1)}L`, icon: <i className="fa-solid fa-sack-dollar" />, color: "teal", trend: "+5%" },
+          { title: "Fees Pending", value: statsLoading || statsError ? "—" : `₹${(stats.pendingFees / 100000).toFixed(1)}L`, icon: <i className="fa-solid fa-hourglass-half" />, color: "red", trend: "-2%" },
         ].map((card, i) => (
           <div
             key={card.title}

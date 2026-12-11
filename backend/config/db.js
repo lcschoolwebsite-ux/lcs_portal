@@ -121,25 +121,41 @@ const ensurePerformanceIndexes = async () => {
   ]);
 };
 
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 const connectDB = async () => {
-  try {
-    const conn = await mongoose.connect(process.env.MONGO_URI, {
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 45000,
-      maxPoolSize: 50,
-      minPoolSize: 10,
-      maxIdleTimeMS: 30000,
-      compressors: ['zlib'],
-    });
-    await ensureStudentIndexes();
-    await ensurePushSubscriptionIndexes();
-    await ensurePerformanceIndexes();
-    console.log(`✅ MongoDB connected: ${conn.connection.host}`);
-    return true;
-  } catch (err) {
-    console.error(`❌ MongoDB connection failed: ${err.message}`);
-    return false;
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI is not configured");
   }
+
+  let conn;
+  let retryDelay = 1000;
+
+  // A failed first connection does not automatically recover in Mongoose.
+  // Keep retrying so a temporary Atlas/Railway network interruption does not
+  // leave this process serving requests forever without a database connection.
+  while (!conn) {
+    try {
+      conn = await mongoose.connect(process.env.MONGO_URI, {
+        serverSelectionTimeoutMS: 5000,
+        socketTimeoutMS: 45000,
+        maxPoolSize: 50,
+        minPoolSize: 10,
+        maxIdleTimeMS: 30000,
+        compressors: ['zlib'],
+      });
+    } catch (err) {
+      console.error(`❌ MongoDB connection failed; retrying in ${retryDelay}ms: ${err.message}`);
+      await wait(retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 30000);
+    }
+  }
+
+  await ensureStudentIndexes();
+  await ensurePushSubscriptionIndexes();
+  await ensurePerformanceIndexes();
+  console.log(`✅ MongoDB connected: ${conn.connection.host}`);
+  return true;
 };
 
 module.exports = connectDB;

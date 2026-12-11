@@ -68,7 +68,11 @@ app.use("/api", rateLimit({
 }));
 
 app.get("/health", (req, res) => {
-  res.json({ status: "ok" });
+  const databaseConnected = mongoose.connection.readyState === 1;
+  res.status(databaseConnected ? 200 : 503).json({
+    status: databaseConnected ? "ok" : "database_unavailable",
+    database: databaseConnected ? "connected" : "disconnected"
+  });
 });
 
 app.use("/api", require("./routes/index"));
@@ -79,10 +83,11 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: err.message });
 });
 
-connectDB().then(() => {
-  initSocket(server);
+initSocket(server);
 
-  server.listen(process.env.PORT || 5000, () =>
-    console.log(`🚀 Server on port ${process.env.PORT || 5000}`)
-  );
+server.listen(process.env.PORT || 5000, () => {
+  console.log(`🚀 Server on port ${process.env.PORT || 5000}`);
+  connectDB().catch(err => {
+    console.error(`❌ MongoDB initialization failed: ${err.message}`);
+  });
 });
